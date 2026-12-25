@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#141020">
+<title>Mildred's Cauldron Kerfuffle</title>
+<style>
+  :root {
+    --parchment:#f4ecd8; --parchment2:#ece0c4;
+    --purple:#7a4fd0; --purple-deep:#3a2366; --teal:#3eb6a6; --pink:#ff8ac2;
+    --gold:#e8b84b; --soot:#6b6478; --ink:#3a2c44; --card:#241a38;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; overflow:hidden; }
+  body {
+    font-family:"Segoe UI","Trebuchet MS",system-ui,sans-serif;
+    background:#141020; color:#3a2c44;
+    display:flex; align-items:center; justify-content:center;
+    user-select:none; -webkit-user-select:none; touch-action:none;
+  }
+  #frame {
+    position:relative; height:100dvh; width:min(100vw, calc(100dvh * 0.545));
+    background:linear-gradient(180deg,var(--parchment),var(--parchment2));
+    overflow:hidden; box-shadow:0 0 60px rgba(0,0,0,0.5);
+  }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+
+  /* ---- top HUD ---- */
+  #hud {
+    position:absolute; top:0; left:0; right:0; z-index:10;
+    padding:calc(env(safe-area-inset-top) + 8px) 10px 6px;
+    display:flex; align-items:center; gap:8px;
+  }
+  #hud .title { font-weight:800; color:var(--purple-deep); font-size:0.8rem; letter-spacing:1px; line-height:1.05; flex:1; }
+  #hud .title .day { color:var(--purple); }
+  .pill { background:rgba(58,44,100,0.10); border-radius:999px; padding:4px 10px; font-weight:800; font-size:0.8rem; color:var(--ink); white-space:nowrap; }
+  .pill.big { font-size:0.95rem; }
+  #score { color:var(--purple-deep); }
+  #combo { color:var(--teal); display:none; }
+  #combo.show { display:inline-block; }
+  #hearts { font-size:1.15rem; letter-spacing:1px; }
+  #pause { width:40px; height:40px; border:none; background:var(--purple); color:#fff; border-radius:50%; font-size:1rem; cursor:pointer; font-weight:800; }
+
+  /* ---- power-ups ---- */
+  #powers { position:absolute; top:64px; left:0; right:0; z-index:10; display:flex; gap:8px; justify-content:center; }
+  .pow { width:52px; height:52px; border-radius:14px; border:2px solid var(--purple); background:#fff; font-size:1.5rem; cursor:pointer; position:relative; box-shadow:0 2px 8px rgba(0,0,0,0.12); }
+  .pow:disabled { opacity:0.4; }
+  .pow .n { position:absolute; top:-6px; right:-6px; background:var(--gold); color:#3a2c44; font-weight:800; font-size:0.7rem; border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; }
+
+  /* ---- overlays ---- */
+  .overlay {
+    position:absolute; inset:0; z-index:50; display:none; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; padding:28px 24px;
+    background:radial-gradient(ellipse at 50% 25%, rgba(58,35,102,0.88), rgba(20,14,34,0.97));
+    color:#f4ecf8;
+  }
+  .overlay.show { display:flex; }
+  .overlay h1 { font-size:2rem; margin-bottom:2px; color:#fff; letter-spacing:1px; }
+  .overlay h1.gold { color:var(--gold); }
+  .overlay .sub { color:#cfc2e6; font-size:0.92rem; line-height:1.5; max-width:300px; margin:6px auto 16px; }
+  .overlay .em { font-size:3.4rem; margin-bottom:6px; }
+  .btn {
+    background:linear-gradient(180deg,var(--purple),#5c34a8); color:#fff; border:none;
+    font-weight:800; letter-spacing:0.5px; padding:15px 30px; border-radius:16px; font-size:1.05rem;
+    cursor:pointer; box-shadow:0 8px 20px rgba(0,0,0,0.3); margin:6px; min-width:200px;
+  }
+  .btn:active { transform:scale(0.97); }
+  .btn.ghost { background:transparent; border:2px solid var(--gold); color:var(--gold); }
+  .btn.small { min-width:0; padding:11px 20px; font-size:0.9rem; }
+
+  .spell-list { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-width:320px; margin:10px auto; }
+  .spell-chip { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); border-radius:12px; padding:8px 12px; font-size:0.82rem; color:#fff; }
+  .spell-chip .g { font-size:1.2rem; display:block; }
+
+  .row { display:flex; gap:10px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  .stars { font-size:2rem; letter-spacing:4px; }
+
+  .story { font-style:italic; color:#cfc2e6; max-width:320px; margin:0 auto 16px; line-height:1.6; font-size:0.92rem; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="title"><span id="daylabel">Day 1</span><br><span class="day" id="daytitle">Monday Mess</span></div>
+    <div class="pill">⭐ <span id="score">0</span></div>
+    <div class="pill" id="combo">×<span id="combonum">2</span></div>
+    <div class="pill" id="hearts">🙂🙂🙂</div>
+    <button id="pause" aria-label="Pause">⏸</button>
+  </div>
+
+  <div id="powers"></div>
+
+  <div class="overlay" id="ov-menu">
+    <div class="em">🫕</div>
+    <h1 class="gold">Mildred's<br>Cauldron Kerfuffle</h1>
+    <div class="sub">A perfectly ordinary Monday at Miss Cackle's Academy — which means a perfectly extraordinary mess. <b>Draw the runes</b> to de-hex the mishaps before they kerfuffle Mildred's cauldron.</div>
+    <button class="btn" id="btn-start">Begin the Kerfuffle</button>
+    <button class="btn ghost" id="btn-help">How to Play</button>
+  </div>
+
+  <div class="overlay" id="ov-intro">
+    <div class="em" id="intro-em">📜</div>
+    <h1 id="intro-title">Day 1</h1>
+    <div class="story" id="intro-story"></div>
+    <div class="sub" id="intro-tip"></div>
+    <button class="btn" id="btn-begin">Begin</button>
+  </div>
+
+  <div class="overlay" id="ov-results">
+    <div class="em" id="res-em">✨</div>
+    <h1 id="res-title">Day Cleared!</h1>
+    <div class="stars" id="res-stars"></div>
+    <div class="sub" id="res-sub"></div>
+    <button class="btn" id="btn-next">Next Day</button>
+    <button class="btn ghost" id="btn-retry">Retry</button>
+  </div>
+
+  <div class="overlay" id="ov-over">
+    <div class="em">🙁</div>
+    <h1>The Cauldron Kerfuffled!</h1>
+    <div class="sub">Even Mildred needed a second try. The cauldron's fine — mostly.</div>
+    <button class="btn" id="btn-again">Try Again</button>
+    <button class="btn ghost" id="btn-menu">Menu</button>
+  </div>
+
+  <div class="overlay" id="ov-help">
+    <div class="em">🌀</div>
+    <h1>How to Play</h1>
+    <div class="sub">Mishaps drift toward the cauldron, each tagged with the rune they need. <b>Trace the rune</b> in one stroke on the pad to cast it.</div>
+    <div class="spell-list" id="help-spells"></div>
+    <div class="sub">Wrong spells make mishaps angrier. Three kerfuffles and the day's ruined. Chain correct casts for a combo!</div>
+    <button class="btn" id="btn-help-close">Got it</button>
+  </div>
+
+  <div class="overlay" id="ov-pause">
+    <div class="em">⏸</div>
+    <h1>Paused</h1>
+    <button class="btn" id="btn-resume">Resume</button>
+    <button class="btn ghost" id="btn-pmute">🔊 Sound: On</button>
+    <button class="btn ghost" id="btn-pmenu">Quit to Menu</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   MILDRED'S CAULDRON KERFUFFLE — a one-thumb glyph-casting game
+   Fan tribute to Jill Murphy's "The Worst Witch".
+   Single file, mobile-first, touch + mouse.
+   ========================================================= */
+
+/* ---------------- canvas ---------------- */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let W=0, H=0, dpr=1;
+function resize(){
+  const f=document.getElementById("frame");
+  dpr=Math.min(2, window.devicePixelRatio||1);
+  W=f.clientWidth; H=f.clientHeight;
+  canvas.width=W*dpr; canvas.height=H*dpr;
+  canvas.style.width=W+"px"; canvas.style.height=H+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  layout();
+}
+window.addEventListener("resize", resize);
+
+/* ---------------- spells & templates ---------------- */
+const SPELLS = [
+  {id:"tidy",  name:"Tidy-Up Tincture",    rune:"spiral",   icon:"🧹", color:"#e8b84b", word:"TIDY"},
+  {id:"unstick",name:"Unsticking Spell",   rune:"zigzag",   icon:"🍬", color:"#ff8ac2", word:"UNSTICK"},
+  {id:"chill", name:"Chill Charm",         rune:"triangle", icon:"❄️", color:"#6cb2ff", word:"CHILL"},
+  {id:"mend",  name:"Mend-All",            rune:"circle",   icon:"💠", color:"#b58cff", word:"MEND"},
+  {id:"calm",  name:"Calm-Down Concoction",rune:"wave",     icon:"🕊️", color:"#3eb6a6", word:"CALM"},
+  {id:"grow",  name:"Grow-Glow",           rune:"stem",     icon:"🌱", color:"#7fb86a", word:"GROW"}
+];
+const spellById = id => SPELLS.find(s=>s.id===id);
+
+/* ideal rune paths (raw points, will be normalized) */
+function runePoints(kind){
+  const pts=[];
+  const N=80, T=Math.PI*2;
+  if(kind==="spiral"){
+    for(let i=0;i<N;i++){
+      const t=i/(N-1);
+      const a=t*5.5*Math.PI; // ~2.75 turns
+      const r=0.46*(1-t*0.94);
+      pts.push({x:0.5+Math.cos(a)*r, y:0.5+Math.sin(a)*r});
+    }
+  } else if(kind==="zigzag"){
+    const peaks=[[0.12,0.70],[0.27,0.30],[0.44,0.70],[0.60,0.30],[0.76,0.70],[0.88,0.42]];
+    for(let i=0;i<N;i++){
+      const t=i/(N-1)*(peaks.length-1);
+      const j=Math.min(peaks.length-2, Math.floor(t));
+      const f=t-j;
+      pts.push({x:peaks[j][0]+(peaks[j+1][0]-peaks[j][0])*f, y:peaks[j][1]+(peaks[j+1][1]-peaks[j][1])*f});
+    }
+  } else if(kind==="triangle"){
+    const tri=[[0.5,0.16],[0.14,0.82],[0.86,0.82],[0.5,0.16]];
+    for(let i=0;i<N;i++){
+      const t=i/(N-1)*(tri.length-1);
+      const j=Math.min(tri.length-2, Math.floor(t));
+      const f=t-j;
+      pts.push({x:tri[j][0]+(tri[j+1][0]-tri[j][0])*f, y:tri[j][1]+(tri[j+1][1]-tri[j][1])*f});
+    }
+  } else if(kind==="circle"){
+    for(let i=0;i<N;i++){ const a=i/(N-1)*T; pts.push({x:0.5+Math.cos(a)*0.34, y:0.5+Math.sin(a)*0.34}); }
+  } else if(kind==="wave"){
+    for(let i=0;i<N;i++){ const t=i/(N-1); pts.push({x:0.12+t*0.76, y:0.5+Math.sin(t*T)*0.32}); }
+  } else if(kind==="stem"){
+    for(let i=0;i<N;i++){
+      const t=i/(N-1);
+      if(t<0.6){ const y=0.86-t/0.6*0.58; pts.push({x:0.5, y}); }
+      else { const a=(t-0.6)/0.4*T; pts.push({x:0.5+Math.cos(a)*0.14, y:0.28+Math.sin(a)*0.14}); }
+    }
+  }
+  return pts;
+}
+
+/* $1-style preprocess: resample + scale/translate to unit, centered */
+function pathLen(p){ let s=0; for(let i=1;i<p.length;i++) s+=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y); return s; }
+function resample(pts, n){
+  if(pts.length<2) return pts.slice();
+  const copy=pts.map(p=>({x:p.x,y:p.y}));
+  const I=pathLen(copy)/(n-1), out=[copy[0]];
+  let D=0;
+  for(let i=1;i<copy.length;i++){
+    const d=Math.hypot(copy[i].x-copy[i-1].x, copy[i].y-copy[i-1].y);
+    if(D+d>=I){
+      const qx=copy[i-1].x+((I-D)/d)*(copy[i].x-copy[i-1].x);
+      const qy=copy[i-1].y+((I-D)/d)*(copy[i].y-copy[i-1].y);
+      out.push({x:qx,y:qy});
+      copy.splice(i,0,{x:qx,y:qy});
+      D=0;
+    } else D+=d;
+  }
+  if(out.length<n) out.push(copy[copy.length-1]);
+  return out;
+}
+function normalize(pts){
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const p of pts){ if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x; if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y; }
+  const size=Math.max(maxX-minX, maxY-minY)||1;
+  const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
+  return pts.map(p=>({x:(p.x-cx)/size, y:(p.y-cy)/size}));
+}
+const TEMPLATES = SPELLS.map(s=>({id:s.id, pts:normalize(resample(runePoints(s.rune), 64))}));
+
+function distAtAngle(a, b, th){
+  const c=Math.cos(th), s=Math.sin(th);
+  let d=0;
+  for(let i=0;i<a.length;i++){
+    const x=b[i].x*c - b[i].y*s, y=b[i].x*s + b[i].y*c;
+    d+=Math.hypot(a[i].x-x, a[i].y-y);
+  }
+  return d/a.length;
+}
+const MATCH_THRESHOLD = 0.21;
+function recognize(raw){
+  if(raw.length<6) return null;
+  const u=normalize(resample(raw, 64));
+  let best=null, bestD=Infinity;
+  for(const t of TEMPLATES){
+    let md=Infinity;
+    for(let a=0;a<Math.PI*2;a+=Math.PI/24){
+      const d=distAtAngle(u, t.pts, a);
+      if(d<md) md=d;
+    }
+    if(md<bestD){ bestD=md; best=t.id; }
+  }
+  if(bestD>MATCH_THRESHOLD) return null;
+  return {spell:best, distance:bestD, perfect: bestD < 0.09};
+}
+
+/* ---------------- game data ---------------- */
+const DAYS = [
+  {title:"Monday Mess", story:"A perfectly ordinary Monday — so of course the cauldron's spitting soot sprites. Trace the <b>spiral</b> to tidy them up.", spells:["tidy"], waves:[
+    {mishaps:[{t:0,type:"soot"},{t:2.2,type:"soot"},{t:4.4,type:"soot"},{t:6.6,type:"soot"},{t:9,type:"soot"}]}
+  ]},
+  {title:"Tuesday Tangles", story:"Someone's been chewing gum in the library again. Gum-goblins everywhere! Add the <b>zigzag</b> to your runebook.", spells:["tidy","unstick"], waves:[
+    {mishaps:[{t:0,type:"soot"},{t:2,type:"gum"},{t:3.8,type:"soot"},{t:5.6,type:"gum"},{t:7.4,type:"gum"},{t:9.2,type:"soot"}]}
+  ]},
+  {title:"Wednesday Wobble", story:"The cauldron's overheating — sizzle imps! They get faster the longer you leave them. Learn the <b>triangle</b> to chill out.", spells:["tidy","unstick","chill"], waves:[
+    {mishaps:[{t:0,type:"gum"},{t:1.8,type:"imp"},{t:3.4,type:"soot"},{t:5,type:"imp"},{t:6.6,type:"gum"},{t:8.2,type:"imp"},{t:9.8,type:"soot"}]}
+  ]},
+  {title:"Thursday Troubles", story:"Hex-goblins! Grumpy little things — you'll need <b>Mend-All</b> (a circle) to crack their shell, then <b>Chill</b> to finish them.", spells:["tidy","unstick","chill","mend"], waves:[
+    {mishaps:[{t:0,type:"imp"},{t:1.8,type:"hex"},{t:3.6,type:"gum"},{t:5.4,type:"soot"},{t:7.2,type:"hex"},{t:9,type:"imp"},{t:10.8,type:"soot"}]}
+  ]},
+  {title:"Friday Frazzle", story:"Nervous little frazzle fairies are zigzagging all over. Soothe them with the <b>wave</b> rune.", spells:["tidy","unstick","chill","mend","calm"], waves:[
+    {mishaps:[{t:0,type:"fairy"},{t:1.8,type:"gum"},{t:3.4,type:"imp"},{t:5,type:"fairy"},{t:6.6,type:"hex"},{t:8.4,type:"soot"},{t:10,type:"fairy"},{t:11.6,type:"imp"}]}
+  ]},
+  {title:"Saturday Showdown", story:"Ethel Hallow's here, casting Giggling Hexes that make mishaps speed up! Pop her bubble with <b>Calm</b>, and revive wilting plants with the <b>stem</b> rune.", spells:["tidy","unstick","chill","mend","calm","grow"], ethel:true, waves:[
+    {mishaps:[{t:0,type:"plant"},{t:1.8,type:"gum"},{t:3.4,type:"fairy"},{t:5,type:"plant"},{t:6.6,type:"imp"},{t:8.2,type:"hex"},{t:9.8,type:"soot"},{t:11.4,type:"fairy"}]}
+  ]},
+  {title:"Sunday Show", story:"The big end-of-week show — everything, faster! Keep your head, keep your runes sharp. Mind the cauldron.", spells:["tidy","unstick","chill","mend","calm","grow"], ethel:true, fast:true, waves:[
+    {mishaps:[{t:0,type:"soot"},{t:1.4,type:"gum"},{t:2.8,type:"imp"},{t:4.2,type:"hex"},{t:5.6,type:"fairy"},{t:7,type:"plant"},{t:8.4,type:"soot"},{t:9.8,type:"gum"},{t:11.2,type:"imp"},{t:12.6,type:"hex"}]}
+  ]}
+];
+
+const MISHAPS = {
+  soot:  {name:"Soot Sprite",  icon:"🌫️", spells:["tidy"],   speed:1.0, pts:40},
+  gum:   {name:"Gum-Goblin",   icon:"🍬", spells:["unstick"],speed:1.05, pts:50},
+  imp:   {name:"Sizzle Imp",   icon:"🔥", spells:["chill"],  speed:1.15, pts:60, accel:true},
+  hex:   {name:"Hex-Goblin",   icon:"👺", spells:["mend","chill"], speed:0.85, pts:90},
+  fairy: {name:"Frazzle Fairy",icon:"🧚", spells:["calm"],   speed:1.1, pts:60, zig:true},
+  plant: {name:"Grumble-Plant",icon:"🪴", spells:["grow"],   speed:0.95, pts:50}
+};
+const MISHAP_IDS = ["soot","gum","imp","hex","fairy","plant"];
+
+/* ---------------- state ---------------- */
+let S = {
+  state:"menu", day:0, wave:0, score:0, combo:0, bestCombo:0,
+  hearts:3, perfect:0, casts:0,
+  mishaps:[], trace:[], tracing:false,
+  time:0, waveTime:0, spawnIdx:0,
+  ethelBubble:null, giggleT:0,
+  speedMult:1, slowT:0, memoryT:0,
+  unlocked:1, // highest day unlocked (0-based)
+  best:0
+};
+let powerups = {maud:0, enid:0, hardbroom:0};
+let introSpells = []; // spells to ghost-guide this day
+
+/* ---------------- layout ---------------- */
+let pad, lanes, cauldron;
+function layout(){
+  pad = {x:14, y:H-196, w:W-28, h:170};
+  cauldron = {x:W/2, y:pad.y-58};
+  lanes = [0.17,0.39,0.61,0.83].map(f=>({x:f*W}));
+}
+
+/* ---------------- persistence ---------------- */
+function save(){ try{ localStorage.setItem("mck_save", JSON.stringify({unlocked:S.unlocked, best:Math.max(S.best,S.score), powerups:powerups})); }catch(e){} }
+function load(){
+  try{
+    const d=JSON.parse(localStorage.getItem("mck_save"));
+    if(d){ S.unlocked=d.unlocked||1; S.best=d.best||0; if(d.powerups) powerups=d.powerups; }
+  }catch(e){}
+}
+
+/* ---------------- audio ---------------- */
+let AC=null, muted=false;
+function ac(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(AC&&AC.state==="suspended") AC.resume(); return AC; }
+function tone(freq, dur, type, vol, when=0){
+  if(muted) return; const c=ac(); if(!c) return;
+  const o=c.createOscillator(), g=c.createGain();
+  o.type=type||"sine"; o.frequency.value=freq;
+  const t=c.currentTime+when;
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol||0.12, t+0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+  o.connect(g); g.connect(c.destination);
+  o.start(t); o.stop(t+dur+0.02);
+}
+function sChime(combo){ const base=[523,659,784]; for(let i=0;i<3;i++) tone(base[i]*(1+Math.min(combo,5)*0.06),0.18,"sine",0.14,i*0.07); }
+function sFizzle(){ tone(180,0.35,"sawtooth",0.14); tone(120,0.4,"sawtooth",0.12,0.05); }
+function sPop(){ tone(880,0.12,"triangle",0.14); tone(1320,0.14,"triangle",0.1,0.06); }
+function sBlorp(){ tone(140,0.3,"square",0.14); tone(90,0.35,"square",0.12,0.08); }
+function sMeow(){ tone(660,0.18,"sine",0.1); tone(880,0.16,"sine",0.1,0.12); }
+function sWhoosh(){ tone(300,0.25,"triangle",0.06); }
+function vibrate(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+
+/* ---------------- runes (drawing) ---------------- */
+function drawRune(ctx2, kind, x, y, size, color, lineWidth){
+  const pts=runePoints(kind);
+  ctx2.strokeStyle=color; ctx2.lineWidth=lineWidth||3; ctx2.lineCap="round"; ctx2.lineJoin="round";
+  ctx2.beginPath();
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const p of pts){ if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x; if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y; }
+  const s=size/Math.max(maxX-minX,maxY-minY);
+  const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
+  pts.forEach((p,i)=>{
+    const px=x+(p.x-cx)*s, py=y+(p.y-cy)*s;
+    i?ctx2.lineTo(px,py):ctx2.moveTo(px,py);
+  });
+  ctx2.stroke();
+}
+
+/* ---------------- game flow ---------------- */
+function show(id){ document.querySelectorAll(".overlay").forEach(o=>o.classList.remove("show")); if(id) document.getElementById(id).classList.add("show"); }
+function setHud(){
+  document.getElementById("daylabel").textContent = S.day>=DAYS.length ? "Detention" : ("Day "+(S.day+1));
+  document.getElementById("daytitle").textContent = S.day>=DAYS.length ? "Duty" : DAYS[S.day].title;
+  document.getElementById("score").textContent = S.score;
+  document.getElementById("hearts").textContent = "🙂".repeat(S.hearts) + "😐".repeat(0) + "🙁".repeat(3-S.hearts);
+  const c=document.getElementById("combo");
+  if(S.combo>=2){ c.classList.add("show"); document.getElementById("combonum").textContent=S.combo; }
+  else c.classList.remove("show");
+}
+function renderPowers(){
+  const el=document.getElementById("powers"); el.innerHTML="";
+  const defs=[["maud","👭","Maud's Memory"],["enid","💗","Enid's Hearts"],["hardbroom","🤫","Hardbroom's Hush"]];
+  defs.forEach(([key,emoji,name])=>{
+    const b=document.createElement("button");
+    b.className="pow"; b.title=name; b.textContent=emoji;
+    if(powerups[key]>0){ const n=document.createElement("span"); n.className="n"; n.textContent=powerups[key]; b.appendChild(n); }
+    else b.disabled=true;
+    b.onclick=()=>usePower(key);
+    el.appendChild(b);
+  });
+}
+function usePower(key){
+  if(powerups[key]<=0 || S.state!=="play") return;
+  powerups[key]--; renderPowers(); save();
+  if(key==="maud"){ S.memoryT=3; }
+  else if(key==="enid"){ S.hearts=Math.min(3,S.hearts+1); setHud(); }
+  else if(key==="hardbroom"){ S.slowT=5; }
+  tone(700,0.2,"sine",0.12); sPop();
+}
+
+function startDay(day){
+  S.day=day; S.wave=0; S.score=0; S.combo=0; S.bestCombo=0;
+  S.hearts=3; S.perfect=0; S.casts=0; S.mishaps=[]; S.trace=[]; S.tracing=false;
+  S.time=0; S.ethelBubble=null; S.giggleT=0; S.speedMult=1; S.slowT=0; S.memoryT=0;
+  setHud(); renderPowers();
+  showIntro();
+}
+function showIntro(){
+  const d = S.day>=DAYS.length ? null : DAYS[S.day];
+  document.getElementById("intro-em").textContent = d ? "📜" : "🌙";
+  document.getElementById("intro-title").textContent = d ? ("Day "+(S.day+1)+" — "+d.title) : "Detention Duty";
+  document.getElementById("intro-story").innerHTML = d ? d.story : "Endless kerfuffle! How long can you keep the cauldron calm?";
+  // list new spells
+  const dsp = d ? d.spells : SPELLS.map(s=>s.id);
+  document.getElementById("intro-tip").innerHTML = "Runes today: " + dsp.map(id=>{ const s=spellById(id); return '<span style="white-space:nowrap">'+s.icon+" "+s.word+"</span>"; }).join(" · ");
+  introSpells = dsp;
+  show("ov-intro");
+}
+function beginPlay(){
+  S.state="play"; S.waveTime=0; S.spawnIdx=0;
+  beginWave();
+  show(null);
+}
+function beginWave(){
+  S.mishaps=[]; S.spawnIdx=0; S.waveTime=0;
+  const d = S.day<DAYS.length ? DAYS[S.day] : null;
+  if(d){ // schedule this wave
+    S.wavePlan = d.waves[S.wave] ? d.waves[S.wave].mishaps : null;
+  } else {
+    // endless: generate a plan
+    S.wavePlan = [];
+    const n=4+Math.floor(S.time/30);
+    for(let i=0;i<n;i++) S.wavePlan.push({t:i*1.6, type:MISHAP_IDS[Math.floor(Math.random()*MISHAP_IDS.length)]});
+  }
+}
+function spawnMishap(type){
+  const lane=lanes[Math.floor(Math.random()*lanes.length)];
+  const m=MISHAPS[type];
+  S.mishaps.push({type, x:lane.x, y:-30, spells:m.spells.slice(), speed:m.speed*(0.9+Math.random()*0.2), accel:!!m.accel, zig:!!m.zig, zigSeed:Math.random()*10, pts:m.pts, icon:m.icon, born:S.time});
+}
+
+/* ---------------- update ---------------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  update(dt); render();
+  requestAnimationFrame(loop);
+}
+function update(dt){
+  if(S.state!=="play") return;
+  S.time+=dt;
+  if(S.slowT>0) S.slowT-=dt;
+  if(S.memoryT>0) S.memoryT-=dt;
+  const effSpeed = (S.slowT>0?0.5:1) * S.speedMult;
+
+  // spawn
+  if(S.wavePlan){
+    while(S.spawnIdx<S.wavePlan.length && S.wavePlan[S.spawnIdx].t <= S.waveTime){
+      spawnMishap(S.wavePlan[S.spawnIdx].type); S.spawnIdx++;
+    }
+    S.waveTime+=dt;
+  }
+
+  // ethel giggle
+  const d = S.day<DAYS.length ? DAYS[S.day] : {ethel:true};
+  if(d.ethel && !S.ethelBubble && S.time>6 && Math.random()<dt*0.12){
+    S.ethelBubble={x:lanes[Math.floor(Math.random()*lanes.length)].x, y:-20, speed:0.7, spells:["calm"], pts:120, icon:"💅"};
+  }
+  if(S.ethelBubble){
+    S.ethelBubble.y += S.ethelBubble.speed*effSpeed*60*dt;
+    if(S.ethelBubble.y > cauldron.y-10){
+      // reached cauldron — just a giggle, no heart loss
+      S.ethelBubble=null; S.giggleT=0;
+    }
+    else S.giggleT=2.5;
+  }
+  if(S.giggleT>0) S.giggleT-=dt;
+
+  // mishaps
+  const giggleSpeed = S.giggleT>0 ? 1.5 : 1;
+  for(let i=S.mishaps.length-1;i>=0;i--){
+    const m=S.mishaps[i];
+    let sp=m.speed;
+    if(m.accel) sp = m.speed * (1 + Math.min(2,(S.time-m.born)*0.12));
+    let x=m.x, y=m.y+sp*effSpeed*giggleSpeed*60*dt;
+    if(m.zig) x=m.x+Math.sin(S.time*3+m.zigSeed)*30;
+    m.x=x; m.y=y;
+    // tabby warning
+    if(m.y>cauldron.y-170 && m.y<cauldron.y-150 && Math.random()<0.05) sMeow();
+    if(m.y >= cauldron.y-10){
+      kerfuffle(); S.mishaps.splice(i,1);
+    }
+  }
+
+  // wave clear check
+  if(S.wavePlan && S.spawnIdx>=S.wavePlan.length && S.mishaps.length===0 && !S.ethelBubble){
+    advanceWave();
+  }
+}
+function advanceWave(){
+  const d = S.day<DAYS.length ? DAYS[S.day] : null;
+  if(d && S.wave < d.waves.length-1){ S.wave++; beginWave(); }
+  else if(d){ dayClear(); }
+  else { S.wave++; beginWave(); } // endless: next wave immediately
+}
+function kerfuffle(){
+  S.hearts--; S.combo=0; sBlorp(); vibrate([80,60,40]);
+  setHud();
+  if(S.hearts<=0){
+    S.state="over";
+    document.querySelector("#ov-over .sub").textContent = "Score "+S.score+" · best combo ×"+S.bestCombo+" — even Mildred needed a second try.";
+    show("ov-over");
+  }
+}
+function dayClear(){
+  S.state="results";
+  const d=S.day<DAYS.length?DAYS[S.day]:null;
+  const stars = S.hearts>=3?3 : S.hearts===2?2:1;
+  // grant a random powerup
+  const keys=["maud","enid","hardbroom"];
+  powerups[keys[Math.floor(Math.random()*keys.length)]]++;
+  if(d){ S.unlocked=Math.max(S.unlocked, S.day+2); } // 0-based unlock
+  S.best=Math.max(S.best,S.score);
+  save();
+  document.getElementById("res-em").textContent = stars>=3?"🏆":"✨";
+  document.getElementById("res-title").textContent = d ? "Day "+(S.day+1)+" Cleared!" : "Detention Survived!";
+  document.getElementById("res-stars").textContent = "⭐".repeat(stars)+"☆".repeat(3-stars);
+  document.getElementById("res-sub").textContent = "Score "+S.score+" · best combo ×"+S.bestCombo+" · style "+Math.round(100*S.perfect/Math.max(1,S.casts))+"%";
+  renderPowers();
+  show("ov-results");
+}
+
+/* ---------------- casting ---------------- */
+function onTraceEnd(){
+  if(!S.tracing) return;
+  S.tracing=false;
+  const res=recognize(S.trace);
+  const raw=S.trace.slice(); S.trace=[];
+  if(!res){ // fumble
+    S.combo=0; setHud();
+    sFizzle(); vibrate(40);
+    addEffect({kind:"fizzle", x:pad.x+pad.w/2, y:pad.y+pad.h/2});
+    wobbleMishaps();
+    return;
+  }
+  S.casts++;
+  if(res.perfect) S.perfect++;
+  // find target mishap needing this spell (closest to cauldron)
+  let target=null;
+  for(const m of S.mishaps){ if(m.spells[0]===res.spell && (!target || m.y>target.y)) target=m; }
+  let ethelHit=false;
+  if(!target && S.ethelBubble && S.ethelBubble.spells[0]===res.spell){ ethelHit=true; }
+  if(target){
+    target.spells.shift();
+    sPop(); vibrate(30);
+    addEffect({kind:"bolt", x:target.x, y:target.y, color:spellById(res.spell).color});
+    if(target.spells.length===0){
+      S.score += target.pts * Math.min(5, 1+S.combo);
+      S.mishaps.splice(S.mishaps.indexOf(target),1);
+      S.combo++; if(S.combo>S.bestCombo)S.bestCombo=S.combo;
+      markGhostCast(res.spell);
+      addEffect({kind:"pop", x:target.x, y:target.y, color:spellById(res.spell).color});
+      sChime(S.combo);
+    }
+    setHud();
+  } else if(ethelHit){
+    const ex=S.ethelBubble.x, ey=S.ethelBubble.y;
+    S.ethelBubble=null; S.giggleT=0;
+    S.score+=120; S.combo++; setHud();
+    sChime(3); vibrate([30,20,30]);
+    addEffect({kind:"pop", x:ex, y:ey, color:"#ff8ac2"});
+    addEffect({kind:"text", x:ex, y:ey, msg:"Hmph!"});
+  } else {
+    // wrong spell (valid rune, no target)
+    S.combo=0; setHud();
+    sFizzle(); vibrate(40);
+    addEffect({kind:"fizzle", x:pad.x+pad.w/2, y:pad.y+pad.h/2});
+    wobbleMishaps();
+  }
+}
+function wobbleMishaps(){ for(const m of S.mishaps){ m.y-=6; } }
+
+/* ---------------- input ---------------- */
+canvas.addEventListener("pointerdown", e=>{
+  if(S.state!=="play") return;
+  const r=canvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  if(x>=pad.x && x<=pad.x+pad.w && y>=pad.y && y<=pad.y+pad.h){
+    S.tracing=true; S.trace=[{x,y}];
+    sWhoosh();
+    try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+    e.preventDefault();
+  }
+});
+canvas.addEventListener("pointermove", e=>{
+  if(!S.tracing) return;
+  const r=canvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  S.trace.push({x,y});
+  e.preventDefault();
+});
+canvas.addEventListener("pointerup", e=>{ onTraceEnd(); });
+canvas.addEventListener("pointercancel", ()=>{ S.tracing=false; S.trace=[]; });
+// keep page from scrolling
+document.addEventListener("touchmove", e=>{ e.preventDefault(); }, {passive:false});
+
+/* ---------------- effects ---------------- */
+let effects=[];
+function addEffect(e){ e.life=1; effects.push(e); }
+
+/* ---------------- render ---------------- */
+function render(){
+  ctx.clearRect(0,0,W,H);
+  // parchment bg
+  const bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,"#f4ecd8"); bg.addColorStop(1,"#eadfc2");
+  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+  // lanes (dotted)
+  ctx.setLineDash([2,10]); ctx.strokeStyle="rgba(58,44,100,0.14)"; ctx.lineWidth=2;
+  for(const l of lanes){ ctx.beginPath(); ctx.moveTo(l.x,60); ctx.lineTo(l.x,cauldron.y); ctx.stroke(); }
+  ctx.setLineDash([]);
+
+  // cauldron
+  drawCauldron();
+
+  // mishaps + tags
+  for(const m of S.mishaps) drawMishap(m);
+  if(S.ethelBubble) drawEthel(S.ethelBubble);
+
+  // rune pad
+  drawPad();
+
+  // effects
+  updateEffects();
+  for(const e of effects) drawEffect(e);
+
+  // ethel warning
+  if(S.giggleT>0){
+    ctx.fillStyle="rgba(255,138,194,0.9)"; ctx.font="bold 14px sans-serif"; ctx.textAlign="center";
+    ctx.fillText("😂 Ethel's Giggling Hex!", W/2, 74);
+  }
+}
+
+function drawCauldron(){
+  const c=cauldron;
+  ctx.fillStyle="#7a4fd0";
+  ctx.beginPath(); ctx.arc(c.x, c.y+6, 34, Math.PI, 0); ctx.fill();
+  ctx.fillStyle="#9a6ee0";
+  ctx.fillRect(c.x-34, c.y+4, 68, 22);
+  ctx.fillStyle="#5c34a8";
+  ctx.beginPath(); ctx.arc(c.x, c.y+4, 34, Math.PI, 0); ctx.fill();
+  ctx.fillStyle="#3a2366"; ctx.fillRect(c.x-26, c.y+20, 52, 8);
+  // bubbly brew
+  ctx.fillStyle="rgba(126,200,255,0.8)";
+  ctx.beginPath(); ctx.ellipse(c.x, c.y+2, 30, 6, 0, 0, Math.PI*2); ctx.fill();
+  // face
+  ctx.fillStyle="#241a38"; ctx.font="22px sans-serif"; ctx.textAlign="center";
+  const faces=["🙂","🙂","😐","🙁"];
+  const idx=Math.max(0,3-S.hearts);
+  ctx.fillText(faces[idx], c.x, c.y+16);
+}
+function drawMishap(m){
+  ctx.save();
+  ctx.font="30px serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  // tag badge with required rune
+  const s=spellById(m.spells[0]);
+  ctx.fillStyle="rgba(255,255,255,0.92)";
+  roundRect(m.x-24, m.y-46, 48, 34, 9); ctx.fill();
+  ctx.strokeStyle=s.color; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle="#3a2c44"; ctx.font="bold 10px sans-serif";
+  ctx.fillText(s.word, m.x, m.y-38);
+  drawRune(ctx, s.rune, m.x, m.y-27, 14, s.color, 2);
+  // mishap icon
+  ctx.font="32px serif"; ctx.textAlign="center";
+  ctx.fillText(m.icon, m.x, m.y);
+  // hex multi-stage dots
+  if(m.spells.length>1){ ctx.fillStyle=s.color; for(let i=0;i<m.spells.length;i++){ ctx.beginPath(); ctx.arc(m.x-12+i*8, m.y+20, 3, 0, Math.PI*2); ctx.fill(); } }
+  ctx.restore();
+}
+function drawEthel(b){
+  ctx.save();
+  ctx.font="30px serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  const s=spellById("calm");
+  ctx.fillStyle="rgba(255,255,255,0.92)";
+  roundRect(b.x-24, b.y-46, 48, 34, 9); ctx.fill();
+  ctx.strokeStyle="#ff8ac2"; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle="#3a2c44"; ctx.font="bold 10px sans-serif"; ctx.fillText("CALM", b.x, b.y-38);
+  drawRune(ctx, "wave", b.x, b.y-27, 14, "#ff8ac2", 2);
+  ctx.font="32px serif"; ctx.fillText("💅", b.x, b.y);
+  ctx.restore();
+}
+function drawPad(){
+  const p=pad;
+  ctx.fillStyle="rgba(58,35,102,0.10)";
+  roundRect(p.x, p.y, p.w, p.h, 22); ctx.fill();
+  ctx.strokeStyle="rgba(58,35,102,0.25)"; ctx.lineWidth=2;
+  roundRect(p.x, p.y, p.w, p.h, 22); ctx.stroke();
+  ctx.fillStyle="rgba(58,44,100,0.5)"; ctx.font="bold 12px sans-serif"; ctx.textAlign="center";
+  ctx.fillText("— draw the rune here —", W/2, p.y+18);
+
+  // ghost guide for new spells
+  if(S.memoryT>0 || introGhost()){
+    const target = introGhost();
+    if(target){ drawRune(ctx, target, W/2, p.y+p.h/2+4, 110, "rgba(58,44,100,0.28)", 5); }
+  }
+
+  // live trace
+  if(S.tracing && S.trace.length>1){
+    ctx.save();
+    ctx.lineCap="round"; ctx.lineJoin="round";
+    ctx.shadowColor="rgba(122,79,208,0.5)"; ctx.shadowBlur=10;
+    for(let i=1;i<S.trace.length;i++){
+      const a=S.trace[i-1], b=S.trace[i];
+      ctx.strokeStyle="#7a4fd0"; ctx.lineWidth=7;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      ctx.strokeStyle="rgba(255,255,255,0.7)"; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+let ghostShown={};
+function introGhost(){
+  // ghost-guide the newest spell of the day until it's successfully cast once
+  if(S.state!=="play") return null;
+  const d=S.day<DAYS.length?DAYS[S.day]:null;
+  if(!d) return null;
+  const newest=d.spells[d.spells.length-1];
+  if(!ghostShown[newest]) return newest;
+  return null;
+}
+function markGhostCast(id){ ghostShown[id]=true; }
+
+/* ---------------- effects ---------------- */
+function updateEffects(){
+  for(let i=effects.length-1;i>=0;i--){ effects[i].life-=0.02; if(effects[i].life<=0) effects.splice(i,1); }
+}
+function drawEffect(e){
+  const t=1-e.life;
+  if(e.kind==="pop"){
+    ctx.save(); ctx.globalAlpha=1-e.life;
+    ctx.fillStyle=e.color;
+    for(let i=0;i<10;i++){ const a=i/10*Math.PI*2; const r=10+t*30; ctx.beginPath(); ctx.arc(e.x+Math.cos(a)*r, e.y+Math.sin(a)*r, 3, 0, Math.PI*2); ctx.fill(); }
+    ctx.restore();
+  } else if(e.kind==="bolt"){
+    ctx.save(); ctx.globalAlpha=1-e.life;
+    ctx.strokeStyle=e.color; ctx.lineWidth=4; ctx.lineCap="round";
+    ctx.beginPath(); ctx.moveTo(W/2, pad.y-10); ctx.lineTo(e.x, e.y); ctx.stroke();
+    ctx.restore();
+  } else if(e.kind==="fizzle"){
+    ctx.save(); ctx.globalAlpha=1-e.life;
+    ctx.fillStyle="#6b6478"; ctx.font="24px serif"; ctx.textAlign="center";
+    ctx.fillText("💨", e.x, e.y-t*20);
+    ctx.restore();
+  } else if(e.kind==="text"){
+    ctx.save(); ctx.globalAlpha=1-e.life;
+    ctx.fillStyle="#ff8ac2"; ctx.font="bold 20px sans-serif"; ctx.textAlign="center";
+    ctx.fillText(e.msg||"", e.x, e.y-t*40);
+    ctx.restore();
+  }
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+/* ---------------- UI wiring ---------------- */
+function fillHelp(){
+  const el=document.getElementById("help-spells"); el.innerHTML="";
+  SPELLS.forEach(s=>{
+    const c=document.createElement("div"); c.className="spell-chip";
+    c.innerHTML='<span class="g">'+s.icon+'</span>'+s.word;
+    el.appendChild(c);
+  });
+}
+
+document.getElementById("btn-start").onclick=()=>{ ac(); load(); startDay(0); };
+document.getElementById("btn-help").onclick=()=>{ ac(); show("ov-help"); };
+document.getElementById("btn-help-close").onclick=()=>show("ov-menu");
+document.getElementById("btn-begin").onclick=beginPlay;
+document.getElementById("btn-next").onclick=()=>{ if(S.day<DAYS.length-1) startDay(S.day+1); else startDay(DAYS.length); };
+document.getElementById("btn-retry").onclick=()=>startDay(S.day);
+document.getElementById("btn-again").onclick=()=>startDay(S.day);
+document.getElementById("btn-menu").onclick=()=>{ save(); show("ov-menu"); };
+document.getElementById("pause").onclick=()=>{ if(S.state==="play"){ S.state="paused"; show("ov-pause"); } };
+document.getElementById("btn-resume").onclick=()=>{ S.state="play"; show(null); };
+document.getElementById("btn-pmenu").onclick=()=>{ save(); show("ov-menu"); };
+document.getElementById("btn-pmute").onclick=e=>{ muted=!muted; e.target.textContent = muted?"🔇 Sound: Off":"🔊 Sound: On"; };
+document.getElementById("btn-pmute").textContent = "🔊 Sound: On";
+
+// init
+load();
+fillHelp();
+resize();
+show("ov-menu");
+renderPowers();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
